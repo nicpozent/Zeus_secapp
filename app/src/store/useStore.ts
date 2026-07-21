@@ -32,6 +32,7 @@ import * as seed from '../data/seed'
 import { scopeMatch } from '../lib/scope'
 import { inferTool } from '../lib/infer'
 import { auditHash, initials, now, uid } from '../lib/util'
+import { api, liveMode, type ServerIntent } from '../api/client'
 
 export interface TargetDraft {
   perspective: string
@@ -545,7 +546,12 @@ export const useStore = create<ZeusState>((set) => ({
       },
     }),
   setTargetField: (f, v) => set((s) => ({ targetDraft: { ...(s.targetDraft as TargetDraft), [f]: v } })),
-  createTarget: () =>
+  createTarget: () => {
+    // Live mode: the server's deterministic policy is the authority.
+    if (liveMode()) {
+      liveCreateTarget()
+      return
+    }
     set((s) => {
       const d = s.targetDraft
       if (!d) return {}
@@ -622,7 +628,8 @@ export const useStore = create<ZeusState>((set) => ({
         targetDraft: null,
         audit: push(s.audit, ev),
       }
-    }),
+    })
+  },
   closeModal: () =>
     set({ jobModal: null, targetModal: false, evidenceModal: null, reportModal: null, dwCfg: null, engModal: false, engDraft: null }),
   openJob: (id) => set({ jobModal: id }),
@@ -1128,6 +1135,58 @@ let tcn = 90
 function nextTcn(): number {
   tcn += 1
   return tcn
+}
+
+// ---- live-mode bridge: propose an intent through the server policy engine ----
+function mapServerIntent(si: ServerIntent, engId: string): Job {
+  return {
+    id: si.id,
+    tool: si.tool,
+    klass: si.klass,
+    obj: si.objective,
+    target: si.target,
+    risk: si.risk as Job['risk'],
+    stage: si.stage as Job['stage'],
+    fourEyes: si.fourEyes,
+    internal: si.internal,
+    denyReason: si.denyReason,
+    params: JSON.stringify(si, null, 0),
+    proposer: 'Cohere gateway',
+    by: null,
+    engId,
+    attack: si.fourEyes ? 'TA0001 Initial Access · T1190' : 'TA0007 Discovery · T1046',
+  }
+}
+
+function liveCreateTarget() {
+  const s = useStore.getState()
+  const d = s.targetDraft
+  if (!d || !s.activeEngId) return
+  const engId = s.activeEngId
+  useStore.setState({ targetModal: false, targetDraft: null, view: 'console' })
+  api
+    .propose(s.role, {
+      engagementId: engId,
+      perspective: d.perspective,
+      assetType: d.assetType,
+      target: d.name,
+      objective: d.objective,
+      authContext: d.authContext,
+    })
+    .then(({ intent, decision }) => {
+      useStore.setState((st) => ({
+        jobs: [mapServerIntent(intent, engId), ...st.jobs],
+        toast: `Server policy: ${decision.effect}${decision.code ? ' · ' + decision.code : ''}`,
+        audit: push(st.audit, {
+          t: now(),
+          actor: PERSON_BY_ROLE[st.role].name,
+          action: decision.effect === 'DENY' ? 'JOB_DENIED' : 'INTENT_PROPOSED',
+          detail: `${intent.id} ${intent.tool} → ${decision.effect} (server-enforced)`,
+          hash: auditHash(),
+        }),
+      }))
+    })
+    .catch((err: Error) => useStore.setState({ toast: 'Server rejected: ' + err.message }))
 }
 
 // re-export for convenience in views

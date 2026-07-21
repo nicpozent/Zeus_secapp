@@ -70,9 +70,26 @@ src/
 - **Passive OSINT never touches Kali** — dark-web monitors route to connector APIs + Cohere.
 - **RBAC** — per-persona capability set drives nav visibility and available actions.
 
-## Not yet wired (production backend work)
+## Live mode — server-enforced governance
 
-Real Entra OIDC + server RBAC, an OPA/Rego policy service, the orchestration broker +
-signed JobManifests, real ephemeral Kali runners, a WORM evidence store, the live Cohere
-gateway, real connectors, and paginated PDF/DOCX report rendering. The UI, state model,
-and governance logic are all in place to wire these behind the existing actions.
+By default the app runs fully client-side (offline demo). Point it at the governance API
+(`../server`) to have the **server** make the policy decisions instead of the browser:
+
+```bash
+# terminal 1
+cd ../server && npm install && npm run dev      # http://127.0.0.1:8787
+
+# terminal 2
+VITE_ZEUS_API=http://127.0.0.1:8787 npm run dev
+```
+
+With `VITE_ZEUS_API` set, proposing a target in the Assessment Console POSTs to the server,
+and the pipeline stage + denial reason come back from the deterministic policy engine — the
+browser computes nothing. See `src/api/client.ts` for the full typed client (propose /
+advance / approve / deny / authorise / kill-all / audit / manifest verify).
+
+## Still requires real infrastructure
+
+Real Entra OIDC tenant, a live Cohere key, actual ephemeral Kali execution, a WORM evidence
+store, real OSINT connectors, and paginated PDF/DOCX rendering. The server exposes clean
+adapter seams for each (see `../server/README.md`).
