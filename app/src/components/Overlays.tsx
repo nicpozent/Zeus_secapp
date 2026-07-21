@@ -291,6 +291,130 @@ function SelectField({ label, value, options, onChange }: { label: string; value
   )
 }
 
+// ---------- New engagement wizard (4 steps) ----------
+const PROFILE_OPTS = ['Web', 'API', 'Cloud/Azure', 'Network', 'Container', 'Repo', 'Mobile']
+const AUTH_OPTS = ['CISO', 'Legal', 'DPO', 'Board']
+function NewEngagementModal() {
+  const s = useStore()
+  const d = s.engDraft
+  if (!d) return null
+  const steps = ['Identity', 'Authority & RoE', 'Scope', 'Data & AI']
+  return (
+    <Overlay onClose={s.closeModal} width={720}>
+      <ModalHead title="Register engagement" sub={`Step ${d.step} of 4 · ${steps[d.step - 1]}`} onClose={s.closeModal} />
+      {/* step rail */}
+      <div style={{ display: 'flex', gap: 6, padding: '14px 20px 0' }}>
+        {steps.map((st, i) => (
+          <div key={st} style={{ flex: 1 }}>
+            <div style={{ height: 4, borderRadius: 3, background: i < d.step ? 'var(--grad)' : 'var(--panel2)' }} />
+            <div style={{ fontFamily: mono, fontSize: 9.5, color: i + 1 === d.step ? 'var(--brandA)' : 'var(--faint)', marginTop: 6, textTransform: 'uppercase', letterSpacing: 0.6 }}>{st}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ padding: 20 }}>
+        {d.step === 1 && (
+          <>
+            <FieldInput label="Engagement title" value={d.title} onChange={(v) => s.setEngField('title', v)} placeholder="e.g. Checkout & Payments API — authorised assessment" />
+            <FieldInput label="Client" value={d.client} onChange={(v) => s.setEngField('client', v)} />
+            <MultiSelect label="Profiles" options={PROFILE_OPTS} selected={d.profiles} onToggle={(v) => s.toggleEngArr('profiles', v)} />
+          </>
+        )}
+        {d.step === 2 && (
+          <>
+            <FieldInput label="Authorisation reference" value={d.authRef} onChange={(v) => s.setEngField('authRef', v)} placeholder="AUTH-2026-0xx" />
+            <MultiSelect label="Authorisers (written)" options={AUTH_OPTS} selected={d.authorisers} onToggle={(v) => s.toggleEngArr('authorisers', v)} />
+            <FieldInput label="Testing window" value={d.window} onChange={(v) => s.setEngField('window', v)} />
+            <FieldInput label="Environment" value={d.environment} onChange={(v) => s.setEngField('environment', v)} />
+            <FieldInput label="Max impact" value={d.maxImpact} onChange={(v) => s.setEngField('maxImpact', v)} />
+          </>
+        )}
+        {d.step === 3 && (
+          <>
+            <DraftScope kind="inScope" label="✓ IN-SCOPE ALLOW-LIST" color="var(--ok)" items={d.inScope} />
+            <div style={{ height: 14 }} />
+            <DraftScope kind="exclusions" label="⊘ EXCLUSIONS" color="var(--accent)" items={d.exclusions} />
+          </>
+        )}
+        {d.step === 4 && (
+          <>
+            <FieldInput label="Data classification" value={d.dataClass} onChange={(v) => s.setEngField('dataClass', v)} />
+            <FieldInput label="Evidence retention" value={d.retention} onChange={(v) => s.setEngField('retention', v)} />
+            <FieldInput label="Emergency contact" value={d.emergency} onChange={(v) => s.setEngField('emergency', v)} placeholder="on-call + escalation path" />
+            <ToggleRow label="Enable AI provider (Cohere) for this engagement" value={d.aiProvider} onToggle={() => s.setEngField('aiProvider', !d.aiProvider)} />
+            <ToggleRow label="Enable dark-web / breach monitoring" value={d.darkweb} onToggle={() => s.setEngField('darkweb', !d.darkweb)} />
+            <div style={{ marginTop: 12, fontSize: 11.5, color: 'var(--muted)', background: 'var(--panel2)', border: '1px solid var(--line)', borderRadius: 10, padding: 12 }}>
+              The engagement is created in <b>SCOPING</b> and remains fail-closed — no active testing is possible until the authorisation letter is signed on the Overview.
+            </div>
+          </>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0 20px 20px' }}>
+        <Btn onClick={d.step === 1 ? s.closeModal : s.engBack}>{d.step === 1 ? 'Cancel' : '← Back'}</Btn>
+        {d.step < 4 ? (
+          <Btn variant="primary" onClick={s.engNext}>
+            Next →
+          </Btn>
+        ) : (
+          <Btn variant="primary" onClick={s.createEng}>
+            Create engagement
+          </Btn>
+        )}
+      </div>
+    </Overlay>
+  )
+}
+
+function MultiSelect({ label, options, selected, onToggle }: { label: string; options: string[]; selected: string[]; onToggle: (v: string) => void }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ fontFamily: mono, fontSize: 9.5, letterSpacing: 1, color: 'var(--faint)', fontWeight: 600, marginBottom: 8, textTransform: 'uppercase' }}>{label}</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {options.map((o) => {
+          const on = selected.includes(o)
+          return (
+            <button key={o} className="zbtn" onClick={() => onToggle(o)} style={{ border: `1px solid ${on ? 'transparent' : 'var(--line)'}`, borderRadius: 9, padding: '7px 13px', cursor: 'pointer', fontSize: 12.5, background: on ? 'var(--grad)' : 'var(--chip)', color: on ? '#fff' : 'var(--muted)' }}>
+              {o}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function DraftScope({ kind, label, color, items }: { kind: 'inScope' | 'exclusions'; label: string; color: string; items: string[] }) {
+  const s = useStore()
+  return (
+    <div>
+      <div style={{ fontFamily: mono, fontSize: 9.5, letterSpacing: 1, color, fontWeight: 600, marginBottom: 8 }}>{label}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {items.map((it, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--panel2)', border: '1px solid var(--line)', borderRadius: 9, padding: '7px 11px' }}>
+            <input value={it} onChange={(e) => s.draftEditScope(kind, i, e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--text)', fontFamily: mono, fontSize: 12.5, outline: 'none' }} />
+            <button className="zbtn" onClick={() => s.draftRemoveScope(kind, i)} style={{ border: 'none', background: 'transparent', color: 'var(--faint)', cursor: 'pointer' }}>×</button>
+          </div>
+        ))}
+        <button className="zbtn" onClick={() => s.draftAddScope(kind)} style={{ border: '1px dashed var(--line)', background: 'transparent', borderRadius: 9, padding: '8px 11px', cursor: 'pointer', color: 'var(--muted)', fontSize: 12.5 }}>
+          + Add {kind === 'inScope' ? 'in-scope target' : 'exclusion'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ToggleRow({ label, value, onToggle }: { label: string; value: boolean; onToggle: () => void }) {
+  return (
+    <button className="zbtn" onClick={onToggle} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', border: '1px solid var(--line)', background: 'var(--panel2)', borderRadius: 10, padding: '11px 13px', cursor: 'pointer', color: 'var(--text)', marginTop: 10, textAlign: 'left' }}>
+      <span style={{ width: 38, height: 22, borderRadius: 20, background: value ? 'var(--grad)' : 'var(--chip)', position: 'relative', flexShrink: 0 }}>
+        <span style={{ position: 'absolute', top: 3, left: value ? 19 : 3, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left .15s ease' }} />
+      </span>
+      <span style={{ fontSize: 12.5 }}>{label}</span>
+    </button>
+  )
+}
+
 // ---------- Command palette (Cmd-K) ----------
 interface Cmd {
   label: string
@@ -433,6 +557,7 @@ export function Overlays() {
       {s.evidenceModal && <EvidenceModal />}
       {s.reportModal && <ReportModal />}
       {s.targetModal && <TargetModal />}
+      {s.engModal && <NewEngagementModal />}
       {s.dwCfg && <DwCfgModal />}
       <CommandPalette />
       <CopilotDrawer />

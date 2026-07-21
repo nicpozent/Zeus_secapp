@@ -48,6 +48,26 @@ export interface DwCfgDraft {
   sev: string
 }
 
+export interface EngDraft {
+  step: number
+  title: string
+  client: string
+  profiles: string[]
+  authRef: string
+  authorisers: string[]
+  environment: string
+  window: string
+  emergency: string
+  inScope: string[]
+  exclusions: string[]
+  maxImpact: string
+  rateLimit: string
+  dataClass: string
+  retention: string
+  aiProvider: boolean
+  darkweb: boolean
+}
+
 export interface ZeusState {
   // ui
   view: ViewId
@@ -72,6 +92,8 @@ export interface ZeusState {
   targetModal: boolean
   targetDraft: TargetDraft | null
   dwCfg: DwCfgDraft | null
+  engModal: boolean
+  engDraft: EngDraft | null
   notifMenu: boolean
   engMenu: boolean
   tenantMenu: boolean
@@ -115,6 +137,19 @@ export interface ZeusState {
 
   switchEng: (id: string) => void
   toggleEngMenu: () => void
+  openNewEng: () => void
+  setEngField: (f: keyof EngDraft, v: string | boolean) => void
+  setStep: (n: number) => void
+  engNext: () => void
+  engBack: () => void
+  toggleEngArr: (f: 'profiles' | 'authorisers', v: string) => void
+  draftAddScope: (k: 'inScope' | 'exclusions') => void
+  draftEditScope: (k: 'inScope' | 'exclusions', i: number, v: string) => void
+  draftRemoveScope: (k: 'inScope' | 'exclusions', i: number) => void
+  createEng: () => void
+  dupEng: (id: string) => void
+  archiveEng: (id: string) => void
+  deleteEng: (id: string) => void
   authoriseEng: () => void
   setActiveEng: (f: keyof Engagement, v: string) => void
   setActiveRoe: (k: string, v: string) => void
@@ -180,6 +215,8 @@ export interface ZeusState {
   toggleTenantMenu: () => void
   toggleNotif: () => void
   readNotif: (key: string, view?: ViewId) => void
+  markAllRead: () => void
+  sendTeams: () => void
   clearToast: () => void
 }
 
@@ -208,6 +245,8 @@ export const useStore = create<ZeusState>((set) => ({
   targetModal: false,
   targetDraft: null,
   dwCfg: null,
+  engModal: false,
+  engDraft: null,
   notifMenu: false,
   engMenu: false,
   tenantMenu: false,
@@ -250,6 +289,7 @@ export const useStore = create<ZeusState>((set) => ({
       evidenceModal: null,
       reportModal: null,
       dwCfg: null,
+      engModal: false,
       copilotOpen: false,
       engMenu: false,
       tenantMenu: false,
@@ -289,6 +329,159 @@ export const useStore = create<ZeusState>((set) => ({
   // ---- engagements ----
   switchEng: (id) => set({ activeEngId: id, engMenu: false, view: 'overview' }),
   toggleEngMenu: () => set((s) => ({ engMenu: !s.engMenu })),
+  openNewEng: () =>
+    set({
+      engMenu: false,
+      engModal: true,
+      engDraft: {
+        step: 1,
+        title: '',
+        client: 'Biltema',
+        profiles: ['Web', 'API'],
+        authRef: '',
+        authorisers: ['CISO', 'Legal'],
+        environment: 'Staging + prod (read-only)',
+        window: 'Mon–Thu 20:00–02:00 CET',
+        emergency: '',
+        inScope: [],
+        exclusions: ['production systems', 'No DoS · no data exfil · no persistence'],
+        maxImpact: 'Low-impact active',
+        rateLimit: '10 req/s per tool class',
+        dataClass: 'Confidential',
+        retention: 'Evidence 180d · encrypted',
+        aiProvider: true,
+        darkweb: true,
+      },
+    }),
+  setEngField: (f, v) => set((s) => ({ engDraft: { ...(s.engDraft as EngDraft), [f]: v } })),
+  setStep: (n) => set((s) => ({ engDraft: { ...(s.engDraft as EngDraft), step: n } })),
+  engNext: () => set((s) => ({ engDraft: { ...(s.engDraft as EngDraft), step: Math.min(4, (s.engDraft?.step || 1) + 1) } })),
+  engBack: () => set((s) => ({ engDraft: { ...(s.engDraft as EngDraft), step: Math.max(1, (s.engDraft?.step || 1) - 1) } })),
+  toggleEngArr: (f, v) =>
+    set((s) => {
+      const arr = s.engDraft?.[f] || []
+      const has = arr.includes(v)
+      return { engDraft: { ...(s.engDraft as EngDraft), [f]: has ? arr.filter((x) => x !== v) : [...arr, v] } }
+    }),
+  draftAddScope: (k) =>
+    set((s) => ({
+      engDraft: { ...(s.engDraft as EngDraft), [k]: [...(s.engDraft?.[k] || []), k === 'inScope' ? 'host.biltema.com' : 'new exclusion'] },
+    })),
+  draftEditScope: (k, i, v) =>
+    set((s) => {
+      const a = [...(s.engDraft?.[k] || [])]
+      a[i] = v
+      return { engDraft: { ...(s.engDraft as EngDraft), [k]: a } }
+    }),
+  draftRemoveScope: (k, i) =>
+    set((s) => ({ engDraft: { ...(s.engDraft as EngDraft), [k]: (s.engDraft?.[k] || []).filter((_, j) => j !== i) } })),
+  createEng: () =>
+    set((s) => {
+      const d = s.engDraft
+      if (!d) return {}
+      const num = Math.max(...s.engagements.map((e) => parseInt(e.id.split('-')[2], 10))) + 1
+      const id = 'ENG-2026-' + String(num).padStart(3, '0')
+      const inScope = (d.inScope || []).filter(Boolean)
+      const exclusions = (d.exclusions || []).filter(Boolean)
+      const eng: Engagement = {
+        id,
+        title: d.title || 'Untitled engagement',
+        client: d.client || '—',
+        target: inScope.join(' · ') || '—',
+        status: 'SCOPING',
+        authorised: false,
+        authRef: (d.authRef || 'AUTH-' + id.slice(4)) + ' (pending signature)',
+        inScope,
+        exclusions,
+        profiles: d.profiles,
+        environment: d.environment,
+        maxImpact: d.maxImpact,
+        dataClass: d.dataClass,
+        retention: d.retention,
+        emergency: d.emergency,
+        aiProvider: d.aiProvider,
+        fresh: true,
+        roe: {
+          AUTHORITY: (d.authorisers || ['CISO']).join(' + ') + ' · pending',
+          WINDOW: d.window || 'TBD',
+          ENVIRONMENT: d.environment || 'Staging',
+          PROFILE: (d.profiles || []).join(' · ') || '—',
+          'MAX IMPACT': d.maxImpact || '—',
+          EXCLUSIONS: exclusions[0] || 'No DoS · no data exfil',
+          'DATA CLASS': d.dataClass || '—',
+          RETENTION: d.retention || 'Evidence 180d · encrypted',
+        },
+      }
+      const firstJob: Job = {
+        id: 'AI-3001',
+        tool: 'httpx',
+        klass: 'passive',
+        obj: 'Enumerate live hosts across newly approved scope',
+        target: inScope[0] || 'approved list',
+        risk: 'low',
+        stage: 'proposed',
+        params: '{ ports:[80,443], rate:"20/s", follow_redirects:false }',
+        proposer: 'Cohere gateway',
+        by: null,
+        engId: id,
+      }
+      let dw = s.darkweb
+      if (d.darkweb) {
+        dw = [
+          { id: uid('dw'), name: 'Account & credential exposure · ' + (d.client || 'client'), scope: '*@biltema.com · *@birgma.com', cadence: 'Every 6h', status: 'Active', last: '—', hits: 0, sev: 'medium' },
+          ...dw,
+        ]
+      }
+      return {
+        engagements: [...s.engagements, eng],
+        activeEngId: id,
+        view: 'overview',
+        engModal: false,
+        engDraft: null,
+        jobs: [firstJob, ...s.jobs],
+        darkweb: dw,
+        audit: push(s.audit, {
+          t: now(),
+          actor: 'A. Svensson',
+          action: 'ENGAGEMENT_CREATED',
+          detail: id + ' created — ' + eng.title + '; RoE draft, awaiting authorisation',
+          hash: auditHash(),
+        }),
+      }
+    }),
+  dupEng: (id) =>
+    set((s) => {
+      const src = s.engagements.find((e) => e.id === id)
+      if (!src) return {}
+      const num = Math.max(...s.engagements.map((e) => parseInt(e.id.split('-')[2], 10))) + 1
+      const nid = 'ENG-2026-' + String(num).padStart(3, '0')
+      const copy: Engagement = {
+        ...JSON.parse(JSON.stringify(src)),
+        id: nid,
+        title: src.title.replace(/ \(copy\)$/, '') + ' (copy)',
+        authorised: false,
+        fresh: true,
+        status: 'SCOPING',
+        roe: { ...src.roe, AUTHORITY: 'Pending · CISO + Legal' },
+      }
+      return {
+        engagements: [...s.engagements, copy],
+        activeEngId: nid,
+        view: 'overview',
+        audit: push(s.audit, { t: now(), actor: 'A. Svensson', action: 'ENGAGEMENT_CREATED', detail: nid + ' duplicated from ' + id, hash: auditHash() }),
+      }
+    }),
+  archiveEng: (id) =>
+    set((s) => ({
+      engagements: s.engagements.map((e) => (e.id === id ? { ...e, archived: !e.archived } : e)),
+      audit: push(s.audit, { t: now(), actor: 'A. Svensson', action: 'ENGAGEMENT_ARCHIVED', detail: id + ' archive toggled', hash: auditHash() }),
+    })),
+  deleteEng: (id) =>
+    set((s) => {
+      const engagements = s.engagements.filter((e) => e.id !== id)
+      const activeEngId = s.activeEngId === id ? engagements[0]?.id || null : s.activeEngId
+      return { engagements, activeEngId }
+    }),
   authoriseEng: () =>
     set((s) => ({
       engagements: s.engagements.map((e) =>
@@ -431,7 +624,7 @@ export const useStore = create<ZeusState>((set) => ({
       }
     }),
   closeModal: () =>
-    set({ jobModal: null, targetModal: false, evidenceModal: null, reportModal: null, dwCfg: null }),
+    set({ jobModal: null, targetModal: false, evidenceModal: null, reportModal: null, dwCfg: null, engModal: false, engDraft: null }),
   openJob: (id) => set({ jobModal: id }),
   advanceJob: (id) =>
     set((s) => {
@@ -920,6 +1113,8 @@ export const useStore = create<ZeusState>((set) => ({
   toggleTenantMenu: () => set((s) => ({ tenantMenu: !s.tenantMenu })),
   toggleNotif: () => set((s) => ({ notifMenu: !s.notifMenu })),
   readNotif: (key, view) => set((s) => ({ readNotifs: { ...s.readNotifs, [key]: true }, view: view || s.view, notifMenu: false })),
+  markAllRead: () => set((s) => ({ readNotifs: { ...s.readNotifs, approval: true, dw: true, runner: true } })),
+  sendTeams: () => set({ toast: 'Sent to Teams #sec-ops and email to on-call.', notifMenu: false }),
   clearToast: () => set({ toast: null }),
 }))
 

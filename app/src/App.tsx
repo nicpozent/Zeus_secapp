@@ -16,6 +16,7 @@ import { Approvals, Findings, Reporting, Analytics } from './views/Govern'
 import { AiAudit } from './views/Intelligence'
 import { Adapters, Connectors, Runners, Settings } from './views/Platform'
 import { Access } from './views/Access'
+import { Engagements } from './views/Engagements'
 
 const VIEWS: Partial<Record<ViewId, () => JSX.Element | null>> = {
   overview: Overview,
@@ -34,6 +35,7 @@ const VIEWS: Partial<Record<ViewId, () => JSX.Element | null>> = {
   runners: Runners,
   settings: Settings,
   access: Access,
+  engagements: Engagements,
 }
 
 export function App() {

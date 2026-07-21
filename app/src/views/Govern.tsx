@@ -1,11 +1,29 @@
+import { useEffect, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { STAGE_META, STAGE_ORDER } from '../data/constants'
 import { Btn, Card, Chip, mono, Pill, RISK_COLOR, ViewHead } from '../components/ui'
 
+// Live four-eyes expiry countdown (SDD §4.2 "expiry countdown").
+function ExpiryTimer({ seconds }: { seconds: number }) {
+  const [left, setLeft] = useState(seconds)
+  useEffect(() => {
+    const id = setInterval(() => setLeft((l) => (l > 0 ? l - 1 : 0)), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const m = Math.floor(left / 60)
+  const sec = left % 60
+  const warn = left < 300
+  return (
+    <span style={{ color: warn ? 'var(--accent)' : 'var(--warn)', fontFamily: mono }}>
+      ⏱ expires in {m}:{String(sec).padStart(2, '0')}
+    </span>
+  )
+}
+
 // ============================ APPROVALS & POLICY ============================
 export function Approvals() {
   const s = useStore()
-  const queue = s.jobs.filter((j) => j.stage === 'approval')
+  const queue = s.jobs.filter((j) => j.stage === 'approval' && (j.engId || 'ENG-2026-014') === s.activeEngId)
   const canApprove = s.role === 'admin'
 
   return (
@@ -39,7 +57,7 @@ export function Approvals() {
                   <span>
                     Approver: <b style={{ color: 'var(--text)' }}>{j.delegatedTo || (canApprove ? 'you (Admin)' : 'A. Svensson')}</b>
                   </span>
-                  <span style={{ color: 'var(--warn)' }}>⏱ expires in 42m</span>
+                  <ExpiryTimer seconds={42 * 60} />
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -88,7 +106,7 @@ const REMED_COLOR: Record<string, string> = { Open: 'var(--faint)', Ticketed: 'v
 export function Findings() {
   const s = useStore()
   const filters = ['All', 'Critical', 'High', 'Medium', 'Low', 'Open', 'Closed']
-  let list = s.findings
+  let list = s.findings.filter((x) => (x.engId || 'ENG-2026-014') === s.activeEngId)
   const f = s.findFilter
   if (['Critical', 'High', 'Medium', 'Low'].includes(f)) list = list.filter((x) => x.sev === f)
   else if (f === 'Open') list = list.filter((x) => (x.remed || 'Open') !== 'Closed')
@@ -209,13 +227,15 @@ export function Reporting() {
 // ============================ ANALYTICS ============================
 export function Analytics() {
   const s = useStore()
-  const F = s.findings
-  const T = s.tests
+  const inEng = (id?: string) => (id || 'ENG-2026-014') === s.activeEngId
+  const F = s.findings.filter((x) => inEng(x.engId))
+  const T = s.tests.filter((x) => inEng(x.engId))
+  const jobs = s.jobs.filter((x) => inEng(x.engId))
   const passed = T.filter((t) => t.state === 'Passed').length
   const coverage = T.length ? Math.round((passed / T.length) * 100) : 0
   const validated = F.filter((f) => f.state === 'Validated').length
   const remediated = F.filter((f) => f.remed === 'Closed' || f.remed === 'Fixed').length
-  const denials = s.jobs.filter((j) => j.stage === 'denied').length
+  const denials = jobs.filter((j) => j.stage === 'denied').length
 
   const metrics = [
     { label: 'OWASP coverage', val: coverage + '%', color: 'var(--brandA)' },
@@ -224,7 +244,7 @@ export function Analytics() {
     { label: 'Policy denials', val: String(denials), color: 'var(--accent)' },
   ]
   const sevDist = (['Critical', 'High', 'Medium', 'Low'] as const).map((sev) => ({ sev, n: F.filter((f) => f.sev === sev).length, color: SEV_COLOR[sev] }))
-  const byStage = STAGE_ORDER.map((st) => ({ label: STAGE_META[st].label, n: s.jobs.filter((j) => j.stage === st).length, color: STAGE_META[st].color }))
+  const byStage = STAGE_ORDER.map((st) => ({ label: STAGE_META[st].label, n: jobs.filter((j) => j.stage === st).length, color: STAGE_META[st].color }))
   const overTime = [1, 2, 2, 3, 4, 5, 5]
 
   return (

@@ -9,7 +9,10 @@ export function Header() {
   const s = useStore()
   const eng = s.engagements.find((e) => e.id === s.activeEngId)
   const active = eng?.status === 'ACTIVE'
-  const unread = s.jobs.filter((j) => j.stage === 'approval').length + (s.readNotifs['dw'] ? 0 : 1)
+  const unread =
+    (s.readNotifs['approval'] ? 0 : s.jobs.filter((j) => j.stage === 'approval').length) +
+    (s.readNotifs['dw'] ? 0 : 1) +
+    (s.readNotifs['runner'] ? 0 : 1)
 
   const chip = (bg: string): CSSProperties => ({
     display: 'flex',
@@ -71,7 +74,7 @@ export function Header() {
             <div style={{ fontFamily: mono, fontSize: 9.5, letterSpacing: 1.2, color: 'var(--faint)', padding: '6px 8px' }}>
               SWITCH ENGAGEMENT
             </div>
-            {s.engagements.map((e) => (
+            {s.engagements.filter((e) => !e.archived).map((e) => (
               <button
                 key={e.id}
                 className="zbtn"
@@ -94,6 +97,23 @@ export function Header() {
                 <div style={{ fontSize: 12.5, fontWeight: 600 }}>{e.title.split('—')[0].trim()}</div>
               </button>
             ))}
+            <button
+              className="zbtn"
+              onClick={s.openNewEng}
+              style={{ display: 'block', width: '100%', textAlign: 'left', border: '1px dashed var(--line)', background: 'transparent', borderRadius: 9, padding: '9px 10px', cursor: 'pointer', color: 'var(--brandA)', marginTop: 6, fontSize: 12.5, fontWeight: 600 }}
+            >
+              + Register new engagement
+            </button>
+            <button
+              className="zbtn"
+              onClick={() => {
+                s.setView('engagements')
+                s.toggleEngMenu()
+              }}
+              style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: 'transparent', borderRadius: 9, padding: '8px 10px', cursor: 'pointer', color: 'var(--muted)', fontSize: 12 }}
+            >
+              Manage engagements →
+            </button>
           </div>
         )}
       </div>
@@ -239,6 +259,14 @@ export function Header() {
               sub="staging.shop.biltema.com · external egress"
               color="var(--ok)"
             />
+            <div style={{ display: 'flex', gap: 8, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+              <button className="zbtn" onClick={s.markAllRead} style={{ flex: 1, border: '1px solid var(--line)', background: 'var(--chip)', borderRadius: 8, padding: '7px', cursor: 'pointer', color: 'var(--muted)', fontSize: 11.5 }}>
+                Mark all read
+              </button>
+              <button className="zbtn" onClick={s.sendTeams} style={{ flex: 1, border: '1px solid var(--line)', background: 'var(--chip)', borderRadius: 8, padding: '7px', cursor: 'pointer', color: 'var(--brandA)', fontSize: 11.5 }}>
+                Send to Teams
+              </button>
+            </div>
           </div>
         )}
       </div>

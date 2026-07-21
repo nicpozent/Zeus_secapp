@@ -29,12 +29,14 @@ export function Overview() {
   const s = useStore()
   const eng = s.engagements.find((e) => e.id === s.activeEngId)
   if (!eng) return null
-  const findings = s.findings
+  const inEng = (id?: string) => (id || 'ENG-2026-014') === s.activeEngId
+  const findings = s.findings.filter((f) => inEng(f.engId))
+  const engJobs = s.jobs.filter((j) => inEng(j.engId))
   const bySev = (sev: string) => findings.filter((f) => f.sev === sev).length
   const total = findings.length
   const validated = findings.filter((f) => f.state === 'Validated').length
-  const pendingApproval = s.jobs.filter((j) => j.stage === 'approval')
-  const stageCount = (st: string) => s.jobs.filter((j) => j.stage === st).length
+  const pendingApproval = engJobs.filter((j) => j.stage === 'approval')
+  const stageCount = (st: string) => engJobs.filter((j) => j.stage === st).length
 
   const phases = [
     { name: 'Scoping / RoE', pct: 100, tag: 'Complete', color: 'var(--ok)' },
@@ -63,14 +65,16 @@ export function Overview() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <Label style={{ color: 'var(--brandA)' }}>— ENGAGEMENT OVERVIEW</Label>
-          <H1>{eng.title}</H1>
+          <H1>
+            <Editable value={eng.title} onCommit={(v) => s.setActiveEng('title', v)} />
+          </H1>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          {!s.role.match(/stakeholder|admin/) || s.role === 'admin' ? (
-            <Btn variant="primary" onClick={() => useStore.getState().toggleEngMenu()}>
+          {s.role !== 'stakeholder' && (
+            <Btn variant="primary" onClick={s.openNewEng}>
               + New engagement
             </Btn>
-          ) : null}
+          )}
           <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
             {(['a', 'b'] as const).map((h) => (
               <button
@@ -111,6 +115,31 @@ export function Overview() {
         </Card>
       )}
 
+      {eng.fresh && (
+        <Card style={{ marginTop: 18, border: '1px dashed color-mix(in srgb, var(--brandA) 45%, var(--line))' }}>
+          <Label style={{ color: 'var(--brandA)' }}>✦ GET STARTED</Label>
+          <div style={{ fontSize: 15, fontWeight: 700, marginTop: 8 }}>This engagement is empty.</div>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8, lineHeight: 1.55, maxWidth: 680 }}>
+            Sign the authorisation letter to unlock active testing, confirm the scope allow-list, then propose the first
+            ActionIntent in the Assessment Console. Cohere has already drafted a passive host-enumeration intent to begin.
+          </p>
+          <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+            {!eng.authorised && (
+              <Btn variant="hot" onClick={s.authoriseEng}>
+                ✍ Authorise engagement
+              </Btn>
+            )}
+            <Btn variant="primary" onClick={() => s.setView('console')}>
+              Open Assessment Console →
+            </Btn>
+            <Btn onClick={() => s.setView('osint')}>Run OSINT</Btn>
+          </div>
+        </Card>
+      )}
+
+      {s.hero === 'b' && <Briefing />}
+
+      {s.hero === 'a' && (
       <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: '1.7fr 1fr', gap: 16 }}>
         {/* left column */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -283,6 +312,65 @@ export function Overview() {
           </Card>
         </div>
       </div>
+      )}
+    </div>
+  )
+}
+
+// Hero B — narrative "Briefing" layout: same live data, report-style single column.
+function Briefing() {
+  const s = useStore()
+  const eng = s.engagements.find((e) => e.id === s.activeEngId)
+  if (!eng) return null
+  const F = s.findings.filter((f) => (f.engId || 'ENG-2026-014') === s.activeEngId)
+  const crit = F.filter((f) => f.sev === 'Critical').length
+  const high = F.filter((f) => f.sev === 'High').length
+  const T = s.tests.filter((t) => (t.engId || 'ENG-2026-014') === s.activeEngId)
+  const passed = T.filter((t) => t.state === 'Passed').length
+  const cov = T.length ? Math.round((passed / T.length) * 100) : 0
+  const pending = s.jobs.filter((j) => j.stage === 'approval').length
+  const denied = s.jobs.filter((j) => j.stage === 'denied').length
+
+  return (
+    <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
+      <Card>
+        <Label style={{ color: 'var(--brandA)' }}>EXECUTIVE BRIEFING</Label>
+        <p style={{ fontSize: 15, lineHeight: 1.7, marginTop: 12 }}>
+          <b>{eng.title}</b> is <b>{eng.status}</b> under written authority ({eng.roe.AUTHORITY}). Testing is bounded to{' '}
+          <b>{eng.roe.WINDOW}</b> across {eng.roe.PROFILE}. To date the team has recorded{' '}
+          <b style={{ color: 'var(--accent)' }}>{crit} critical</b> and <b style={{ color: '#ff7a45' }}>{high} high</b>{' '}
+          findings across {T.length} test cases ({cov}% coverage). Deterministic policy has held throughout —{' '}
+          <b>{denied}</b> intent(s) fail-closed, <b>{pending}</b> awaiting four-eyes approval, zero out-of-scope actions.
+        </p>
+      </Card>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+        {[
+          { k: 'Findings', v: F.length, c: 'var(--brandA)' },
+          { k: 'Coverage', v: cov + '%', c: 'var(--ok)' },
+          { k: 'Awaiting approval', v: pending, c: 'var(--accent)' },
+          { k: 'Policy denials', v: denied, c: 'var(--warn)' },
+        ].map((m) => (
+          <Card key={m.k}>
+            <div style={{ fontFamily: mono, fontSize: 26, fontWeight: 700, color: m.c }}>{m.v}</div>
+            <div style={{ fontFamily: mono, fontSize: 9.5, letterSpacing: 0.8, color: 'var(--faint)', textTransform: 'uppercase', marginTop: 6 }}>{m.k}</div>
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <Label>TOP FINDINGS</Label>
+        <div style={{ marginTop: 10 }}>
+          {F.slice(0, 4).map((f) => (
+            <div key={f.id} style={{ display: 'flex', gap: 10, padding: '8px 0', borderBottom: '1px solid var(--line)', fontSize: 13 }}>
+              <span style={{ fontFamily: mono, color: 'var(--faint)', width: 56 }}>{f.id}</span>
+              <span style={{ flex: 1 }}>{f.title}</span>
+              <span style={{ fontFamily: mono, fontSize: 11, color: SEV_COLOR[f.sev] }}>{f.sev}</span>
+            </div>
+          ))}
+        </div>
+        <Btn style={{ marginTop: 12 }} onClick={() => s.setView('findings')}>
+          All findings →
+        </Btn>
+      </Card>
     </div>
   )
 }
