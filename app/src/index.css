@@ -1,0 +1,117 @@
+/* Global base styles — variables come from the active theme, applied on #app-root */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: var(--brandA);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--accent);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes zpulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
+}
+@keyframes zrise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes zfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes zflow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+[data-view] {
+  animation: zrise 0.28s ease both;
+}
+.znav:hover {
+  background: var(--nav-on) !important;
+  color: var(--text) !important;
+}
+.zbtn {
+  transition:
+    transform 0.08s ease,
+    filter 0.15s ease;
+}
+.zbtn:hover {
+  filter: brightness(1.08);
+}
+.zbtn:active {
+  transform: translateY(1px);
+}
+.zcard {
+  transition: border-color 0.15s ease;
+}
+.zcard:hover {
+  border-color: var(--brandA) !important;
+}
+[contenteditable] {
+  outline: none;
+  border-radius: 3px;
+}
+[contenteditable]:hover {
+  box-shadow: inset 0 -1px 0 var(--brandA);
+  cursor: text;
+}
+[contenteditable]:focus {
+  box-shadow: inset 0 -2px 0 var(--brandA);
+  background: color-mix(in srgb, var(--brandA) 9%, transparent);
+}
+.zov {
+  animation: zfade 0.16s ease both;
+}
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
+}
